@@ -1,0 +1,66 @@
+name: Deploy candidate board (Cloudflare Pages)
+
+# Static SPA deploy of apps/web to Cloudflare Pages.
+# No dashboard-configured build settings: the command, output dir and Node/pnpm versions
+# all live here, so a fresh clone can reproduce this deploy with no prior context.
+
+on:
+  push:
+    branches:
+      - feat/candidate-board
+  workflow_dispatch:
+
+concurrency:
+  group: pages-candidate-board-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # Prisma generate needs a URL shape only; it never connects during generate.
+      DATABASE_URL: postgres://rakazo:rakazo@127.0.0.1:5433/rakazo
+      PROJECT_NAME: rakazo-candidate-board
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6.1.1
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install workspace (web and its deps)
+        run: pnpm install --frozen-lockfile --filter "@rakazo/web..."
+
+      - name: Generate prisma client
+        run: pnpm db:generate
+
+      - name: Build web
+        env:
+          RAKAZO_ALLOW_DEV_SECRETS: "1"
+          RAKAZO_DESKTOP_RELEASE: "1"
+        run: pnpm --filter @rakazo/web build
+
+      - name: Verify build output
+        run: |
+          test -f apps/web/dist/index.html || { echo "dist/index.html missing"; exit 1; }
+          du -sh apps/web/dist
+          ls apps/web/dist | head -20
+
+      - name: Deploy to Pages
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          npx --yes wrangler@4 pages deploy apps/web/dist \
+            --project-name="$PROJECT_NAME" \
+            --branch="${{ github.ref_name }}" \
+            --commit-dirty=true
