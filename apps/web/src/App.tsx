@@ -59,6 +59,9 @@ import { ShellPage } from "./pages/Shell";
 import { AppRailLayout } from "./pages/shell/app-rail";
 import { readShellOverlay, shellOverlayAnalyticsScreen } from "./pages/shell/shell-overlay-url";
 
+const CandidateBoardPage = lazyComponent(() =>
+  import("./pages/candidates/CandidateBoard").then((module) => module.CandidateBoardPage),
+);
 const IntegrationSetupPage = lazyComponent(() =>
   import("./pages/integrations/IntegrationSetup").then((module) => module.IntegrationSetupPage),
 );
@@ -194,6 +197,10 @@ export function App() {
             <SsoCallbackPage />
           ) : window.location.pathname === "/integrations/callback" ? (
             <IntegrationCallbackPage />
+          ) : window.location.pathname === "/candidate-board" ? (
+            <Suspense fallback={<PageLoading />}>
+              <CandidateBoardPage />
+            </Suspense>
           ) : (
             <SessionApp />
           )}
